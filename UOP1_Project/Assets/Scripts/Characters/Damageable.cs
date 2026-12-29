@@ -1,4 +1,6 @@
-﻿using UnityEngine;
+﻿using System;
+using UnityEngine;
+using UnityEngine.AI;
 using UnityEngine.Events;
 
 public class Damageable : MonoBehaviour
@@ -24,14 +26,27 @@ public class Damageable : MonoBehaviour
 	//Flags that the StateMachine uses for Conditions to move between states
 	public bool GetHit { get; set; }
 	public bool IsDead { get; set; }
+	public bool IsInvulnerable { get; set; }
+	public bool IsStaggered => _staggerTimer > 0f;
+
+	// Return true to negate the incoming attack (used by Parry).
+	public Func<int, GameObject, bool> OnIncomingAttack;
 
 	public GetHitEffectConfigSO GetHitEffectConfig => _getHitEffectSO;
 	public Renderer MainMeshRenderer => _mainMeshRenderer; //used to apply the hit flash effect
 
 	public event UnityAction OnDie;
 
+	private float _staggerTimer;
+	private NavMeshAgent _navMeshAgent;
+	private bool _pausedAgentForStagger;
+	private Attacker _attacker;
+
 	private void Awake()
 	{
+		_navMeshAgent = GetComponent<NavMeshAgent>();
+		_attacker = GetComponent<Attacker>();
+
 		//If the HealthSO hasn't been provided in the Inspector (as it's the case for the player),
 		//we create a new SO unique to this instance of the component. This is typical for enemies.
 		if (_currentHealthSO == null)
@@ -43,6 +58,23 @@ public class Damageable : MonoBehaviour
 
 		if (_updateHealthUI != null)
 			_updateHealthUI.RaiseEvent();
+	}
+
+	private void Update()
+	{
+		if (_staggerTimer > 0f)
+		{
+			_staggerTimer -= Time.deltaTime;
+			if (_staggerTimer <= 0f)
+			{
+				_staggerTimer = 0f;
+				if (_pausedAgentForStagger && _navMeshAgent != null && _navMeshAgent.isActiveAndEnabled && _navMeshAgent.isOnNavMesh)
+				{
+					_navMeshAgent.isStopped = false;
+				}
+				_pausedAgentForStagger = false;
+			}
+		}
 	}
 
 	private void OnEnable()
@@ -59,7 +91,15 @@ public class Damageable : MonoBehaviour
 
 	public void ReceiveAnAttack(int damage)
 	{
-		if (IsDead)
+		ReceiveAnAttack(damage, null);
+	}
+
+	public void ReceiveAnAttack(int damage, GameObject attacker)
+	{
+		if (IsDead || IsInvulnerable)
+			return;
+
+		if (OnIncomingAttack != null && OnIncomingAttack.Invoke(damage, attacker))
 			return;
 
 		_currentHealthSO.InflictDamage(damage);
@@ -80,6 +120,24 @@ public class Damageable : MonoBehaviour
 				_deathEvent.RaiseEvent();
 
 			_currentHealthSO.SetCurrentHealth(_healthConfigSO.InitialHealth);
+		}
+	}
+
+	public void ApplyStagger(float duration)
+	{
+		if (IsDead || duration <= 0f)
+			return;
+
+		_staggerTimer = Mathf.Max(_staggerTimer, duration);
+		GetHit = true;
+
+		if (_attacker != null)
+			_attacker.DisableWeapon();
+
+		if (_navMeshAgent != null && _navMeshAgent.isActiveAndEnabled && _navMeshAgent.isOnNavMesh)
+		{
+			_navMeshAgent.isStopped = true;
+			_pausedAgentForStagger = true;
 		}
 	}
 

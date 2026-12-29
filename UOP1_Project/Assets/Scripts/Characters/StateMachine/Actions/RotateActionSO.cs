@@ -27,6 +27,9 @@ public class RotateAction : StateAction
 
 	public override void OnUpdate()
 	{
+		if (_protagonistScript.IsLockedOn || _protagonistScript.IsDodging)
+			return;
+
 		Vector3 horizontalMovement = _protagonistScript.movementVector;
 		horizontalMovement.y = 0f;
 

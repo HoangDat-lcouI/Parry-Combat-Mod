@@ -26,6 +26,9 @@ public class InputReader : DescriptionBaseSO, GameInput.IGameplayActions, GameIn
 	public event UnityAction DisableMouseControlCameraEvent = delegate { };
 	public event UnityAction StartedRunning = delegate { };
 	public event UnityAction StoppedRunning = delegate { };
+	public event UnityAction LockOnEvent = delegate { };
+	public event UnityAction DodgeEvent = delegate { };
+	public event UnityAction ParryEvent = delegate { };
 
 	// Shared between menus and dialogues
 	public event UnityAction MoveSelectionEvent = delegate { };
@@ -47,6 +50,11 @@ public class InputReader : DescriptionBaseSO, GameInput.IGameplayActions, GameIn
 	public event UnityAction CheatMenuEvent = delegate { };
 
 	private GameInput _gameInput;
+	private InputAction _lockOnAction;
+	private InputAction _dodgeAction;
+	private InputAction _parryAction;
+
+	public bool IsGameplayInputActive => _gameInput != null && _gameInput.Gameplay.enabled;
 
 	private void OnEnable()
 	{
@@ -60,6 +68,8 @@ public class InputReader : DescriptionBaseSO, GameInput.IGameplayActions, GameIn
 			_gameInput.Cheats.SetCallbacks(this);
 		}
 
+		SetupCombatActions();
+
 #if UNITY_EDITOR
 	_gameInput.Cheats.Enable();
 #endif
@@ -68,6 +78,93 @@ public class InputReader : DescriptionBaseSO, GameInput.IGameplayActions, GameIn
 	private void OnDisable()
 	{
 		DisableAllInput();
+		TeardownCombatActions();
+	}
+
+	private void SetupCombatActions()
+	{
+		if (_lockOnAction == null)
+		{
+			_lockOnAction = new InputAction("LockOn", InputActionType.Button);
+			_lockOnAction.AddBinding("<Mouse>/middleButton");
+			_lockOnAction.AddBinding("<Gamepad>/rightStickPress");
+		}
+		_lockOnAction.performed -= OnLockOnPerformed;
+		_lockOnAction.performed += OnLockOnPerformed;
+
+		if (_dodgeAction == null)
+		{
+			_dodgeAction = new InputAction("Dodge", InputActionType.Button);
+			_dodgeAction.AddBinding("<Keyboard>/leftCtrl");
+			_dodgeAction.AddBinding("<Gamepad>/rightShoulder");
+		}
+		_dodgeAction.performed -= OnDodgePerformed;
+		_dodgeAction.performed += OnDodgePerformed;
+
+		if (_parryAction == null)
+		{
+			_parryAction = new InputAction("Parry", InputActionType.Button);
+			_parryAction.AddBinding("<Keyboard>/q");
+			_parryAction.AddBinding("<Gamepad>/leftShoulder");
+		}
+		_parryAction.performed -= OnParryPerformed;
+		_parryAction.performed += OnParryPerformed;
+
+		// Match Gameplay action map state (in case EnableGameplayInput already ran).
+		if (_gameInput != null && _gameInput.Gameplay.enabled)
+			SetCombatActionsEnabled(true);
+	}
+
+	private void TeardownCombatActions()
+	{
+		if (_lockOnAction != null)
+		{
+			_lockOnAction.performed -= OnLockOnPerformed;
+			_lockOnAction.Disable();
+		}
+
+		if (_dodgeAction != null)
+		{
+			_dodgeAction.performed -= OnDodgePerformed;
+			_dodgeAction.Disable();
+		}
+
+		if (_parryAction != null)
+		{
+			_parryAction.performed -= OnParryPerformed;
+			_parryAction.Disable();
+		}
+	}
+
+	private void SetCombatActionsEnabled(bool enabled)
+	{
+		if (enabled)
+		{
+			_lockOnAction?.Enable();
+			_dodgeAction?.Enable();
+			_parryAction?.Enable();
+		}
+		else
+		{
+			_lockOnAction?.Disable();
+			_dodgeAction?.Disable();
+			_parryAction?.Disable();
+		}
+	}
+
+	private void OnLockOnPerformed(InputAction.CallbackContext context)
+	{
+		LockOnEvent.Invoke();
+	}
+
+	private void OnDodgePerformed(InputAction.CallbackContext context)
+	{
+		DodgeEvent.Invoke();
+	}
+
+	private void OnParryPerformed(InputAction.CallbackContext context)
+	{
+		ParryEvent.Invoke();
 	}
 
 	public void OnAttack(InputAction.CallbackContext context)
@@ -210,6 +307,7 @@ public class InputReader : DescriptionBaseSO, GameInput.IGameplayActions, GameIn
 	{
 		_gameInput.Menus.Enable();
 		_gameInput.Gameplay.Disable();
+		SetCombatActionsEnabled(false);
 		_gameInput.Dialogues.Enable();
 	}
 
@@ -218,12 +316,14 @@ public class InputReader : DescriptionBaseSO, GameInput.IGameplayActions, GameIn
 		_gameInput.Menus.Disable();
 		_gameInput.Dialogues.Disable();
 		_gameInput.Gameplay.Enable();
+		SetCombatActionsEnabled(true);
 	}
 
 	public void EnableMenuInput()
 	{
 		_gameInput.Dialogues.Disable();
 		_gameInput.Gameplay.Disable();
+		SetCombatActionsEnabled(false);
 
 		_gameInput.Menus.Enable();
 	}
@@ -231,6 +331,7 @@ public class InputReader : DescriptionBaseSO, GameInput.IGameplayActions, GameIn
 	public void DisableAllInput()
 	{
 		_gameInput.Gameplay.Disable();
+		SetCombatActionsEnabled(false);
 		_gameInput.Menus.Disable();
 		_gameInput.Dialogues.Disable();
 	}
